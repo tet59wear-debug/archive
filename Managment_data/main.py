@@ -282,5 +282,70 @@ def main():
     w.show()
     sys.exit(app.exec_())
 
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph
+from reportlab.lib import colors
+import os
+
+def export_pdf(self):
+    path, _ = QFileDialog.getSaveFileName(self, "PDF", "", "PDF (*.pdf)")
+    if not path:
+        return
+
+    # --- 1. Регистрация шрифта с кириллицей ---
+    font_candidates = [
+        ("DejaVuSans", [
+            "C:/Windows/Fonts/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/Library/Fonts/DejaVuSans.ttf",
+        ]),
+        ("Arial", [
+            "C:/Windows/Fonts/arial.ttf",
+            "/usr/share/fonts/truetype/msttcorefonts/Arial.ttf",
+        ]),
+    ]
+    font_name = "Helvetica"
+    for name, paths in font_candidates:
+        for p in paths:
+            if os.path.exists(p):
+                pdfmetrics.registerFont(TTFont(name, p))
+                font_name = name
+                break
+        if font_name != "Helvetica":
+            break
+
+    if font_name == "Helvetica":
+        QMessageBox.warning(self, "Предупреждение",
+                            "Не найден шрифт с кириллицей, PDF будет содержать кракозябры.\n"
+                            "Установите DejaVuSans.ttf или Arial.ttf.")
+
+    # --- 2. Формирование PDF через Table (правильно переносит страницы) ---
+    styles = getSampleStyleSheet()
+    styles["Title"].fontName = font_name
+    styles["BodyText"].fontName = font_name
+    styles["BodyText"].fontSize = 10
+
+    title = Paragraph("Отчёт по таблице product", styles["Title"])
+    header = [Paragraph(f"<b>{h}</b>", styles["BodyText"])
+              for h in ("ID", "Название", "Категория")]
+    rows = [header]
+    for r in self.data:
+        rows.append([Paragraph(str(v) if v is not None else "", styles["BodyText"])
+                     for v in r])
+
+    table = Table(rows, colWidths=[60, 250, 150])
+    table.setStyle(TableStyle([
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+    ]))
+
+    doc = SimpleDocTemplate(path, pagesize=A4,
+                            leftMargin=40, rightMargin=40,
+                            topMargin=40, bottomMargin=40)
+    doc.build([title, table])
+
 if __name__ == "__main__":
     main()
